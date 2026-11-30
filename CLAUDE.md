@@ -22,7 +22,7 @@ musiq --input-dirpath /data/raw --output-dirpath /data/processed \
   --tasks series_selection radiomics autopet totalsegmentator muscle_fat tumor moose cads --cads-tasks 556 558
 ```
 
-Each task is also exposed as its own console script (see `[project.scripts]` in `pyproject.toml`, e.g. `musiq_cads_inference`, `musiq_autopet_inference`) so individual stages can be run in isolation.
+Each task is also exposed as its own console script (see `[project.scripts]` in `pyproject.toml`): `musiq_autopet_inference`, `musiq_autopet_postprocess`, `musiq_cads_preprocess`, `musiq_cads_inference`, `musiq_cads_restore`, `musiq_boa_inference`, `musiq_lion_inference`, `musiq_moose_inference`, `musiq_plot_summary`, `musiq_radiomics`, `musiq_series_selection`, `musiq_totalsegmentator_inference`, `musiq_totalsegmentator_muscle_fat`, `musiq_sul`, `musiq_tumor_info_extraction`, `musiq_cohort_info`.
 
 **Tests:** live in `test/` (`test/unit/` and `test/integration/`, currently covering `series_selection` and `utils`). `pyproject.toml` configures pytest (`testpaths = ["test"]`, coverage on, `filterwarnings = ["error"]`, so any warning fails a test). Install the test deps with `pip install -e .[testing]`, then:
 
@@ -36,7 +36,7 @@ pytest test/unit -q    # unit tests only
 The pipeline depends on two external repos/checkpoints cloned into the repo root at runtime — they are **not** vendored and not in git:
 - `autopet-3-submission/` — cloned from `mic-dkfz/autopet-3-submission`, installed editable via `requirements.txt`.
 - `autopet-3-model/` — AutoPET3 nnU-Net checkpoint unzipped from Zenodo. `workflow.py` hardcodes the path `autopet-3-model/Dataset222_AutoPETIII_2024/autoPET3_Trainer__nnUNetResEncUNetLPlansMultiTalent__3d_fullres_bs3`.
-- `CADS/` — cloned from `murong-xu/CADS`; `cads_inference.py` does `sys.path.insert` on `../../CADS` and imports `cads.utils.*`. Model weights are downloaded on first inference.
+- `CADS/` — cloned from `murong-xu/CADS`; `cads_inference.py` does `sys.path.insert` on `../../CADS` and imports `cads.utils.*`. Model weights are downloaded on first inference. CADS is split into three entrypoints in the same file: `musiq_cads_preprocess` (CPU preprocessing), `musiq_cads_inference` (GPU inference), `musiq_cads_restore` (restores results into the output tree).
 
 Two virtual environments are required because Moose has conflicting dependencies:
 - `.venv` — main environment (`pip install -r requirements.txt`).
@@ -50,7 +50,9 @@ See `README.md` for the exact clone/curl/unzip sequence and the Docker path.
 
 The pipeline is a sequence of independent **task stages**, orchestrated by `Workflow` in `src/musiq/workflow.py`. Each stage is selected by name via `--tasks`; valid names are
 `series_selection, radiomics, autopet, postprocessing, totalsegmentator, muscle_fat, sul, tumor, plot, moose, cads, boa, lion`.
-The default task set when `--tasks` is omitted is defined in `Workflow.__init__`; the execution order is always the fixed order of the blocks in `Workflow.run()`, regardless of the order passed to `--tasks`. `postprocessing` (package `autopet_postprocessing/`: lacrimal → arm → small-vox removal) needs `CTcads.nii.gz` and the PET masks, so it runs after `autopet`/`lion` and `cads`, and writes `<mask>_postprocessed.nii.gz`.
+The default order when `--tasks` is omitted is fixed in `Workflow.__init__`:
+`series_selection, radiomics, autopet, postprocessing, totalsegmentator, tumor, plot, moose, muscle_fat, sul, cads, boa`.
+`lion` is **not** in the default set — it must be passed explicitly via `--tasks`.
 
 Every stage follows the same module pattern (`<stage>_inference.py` / `<stage>_extraction.py`):
 - A class (e.g. `AutopetInference`, `CadsInference`, `RadiomicsExtractor`) constructed with `input_dirpath_processed` and stage-specific args, with a `run()` method.

@@ -517,12 +517,13 @@ def workflow_entrypoint():
         dest="mask_sources",
         type=str,
         nargs="+",
-        choices=["autopet", "autopet_postprocessed", "revised", "lion", "lion_postprocessed"],
+        choices=list(MASK_SOURCES),
         default=["autopet"],
         help="Mask(s) for radiomics/tumor: 'autopet' (PETseg -> TumorStats[SUL]), 'autopet_postprocessed' "
         "(PETseg_postprocessed -> TumorStatsPostprocessed[SUL]), 'revised' (physician label -> "
         "TumorStatsRevised, SUV only), 'lion' (PETseg_LION -> TumorStatsLION, SUV only), "
-        "'lion_postprocessed' (PETseg_LION_postprocessed -> TumorStatsLIONPostprocessed, SUV only). "
+        "'lion_postprocessed' (PETseg_LION_postprocessed -> TumorStatsLIONPostprocessed, SUV only), "
+        "'revised_postprocessed' (PETseg_revised_postprocessed -> TumorStatsRevisedPostprocessed, SUV only). "
         "Pass multiple: --mask-source autopet lion (default: autopet).",
     )
     parser.add_argument(
