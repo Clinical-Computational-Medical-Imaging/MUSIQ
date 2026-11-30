@@ -3,11 +3,14 @@ import argparse
 from .arm_lesions import ArmLesionRemover
 from .lacrimal_removal import DEFAULT_MASKS as _DEFAULT_MASKS
 from .lacrimal_removal import MASK_CHOICES, MIN_LAC_VOX_DEFAULT, NEAR_MM_DEFAULT, LacrimalRemover
-from .small_vox_removal import SMALL_VOX_MAX_DEFAULT, SmallVoxRemover
+from .small_vox_removal import Vox_remove_mm3, SmallVoxRemover
 
 
 def autopet_postprocessing_entrypoint() -> None:
     """Run all three AutoPET postprocessing steps in order: lacrimal → arm → small-vox."""
+    from musiq.utils import create_logger          
+    create_logger("musiq.autopet_postprocessing")   
+    
     parser = argparse.ArgumentParser(
         description=(
             "Run all AutoPET postprocessing steps in sequence: "
@@ -51,10 +54,10 @@ def autopet_postprocessing_entrypoint() -> None:
         help="Remove a lesion overlapping >= this many lacrimal voxels.",
     )
     parser.add_argument(
-        "--small-vox-max",
-        type=int,
-        default=SMALL_VOX_MAX_DEFAULT,
-        help="Lesions with this many voxels or fewer (and outside prostate) are removed.",
+        "--small-vox-max-mm3",
+        type=float,
+        default=Vox_remove_mm3,
+        help="Lesions with this volume in mm³ or less (and outside prostate) are removed.",
     )
     parser.add_argument(
         "--no-save",
@@ -101,7 +104,7 @@ def autopet_postprocessing_entrypoint() -> None:
 
     SmallVoxRemover(
         input_dirpath=args.input_dirpath,
-        max_vox=args.small_vox_max,
+        max_mm3=args.small_vox_max_mm3,
         multiprocessing=args.multiprocessing,
         max_workers=args.max_workers,
         limit=args.limit,
