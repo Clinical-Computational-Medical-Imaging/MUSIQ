@@ -369,6 +369,8 @@ class TumorInfoExtraction:
                     mask_desc = "PETseg_LION.nii.gz"
                 elif self.mask_source == "lion_postprocessed":
                     mask_desc = "PETseg_LION_postprocessed.nii.gz"
+                elif self.mask_source == "revised_postprocessed":
+                    mask_desc = "PETseg_revised_postprocessed.nii.gz"
                 elif self.mask_source == "autopet_postprocessed":
                     mask_desc = "PETseg_postprocessed.nii.gz" if metric == "SUV" else "PETsegSUL_postprocessed.nii.gz"
                 else:

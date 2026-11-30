@@ -51,7 +51,7 @@ def resample_label_to_image_grid(label_fpath: str, target_fpath: str, work_dirpa
 
 
 # Mask sources that only provide an SUV mask (see mask_sources.MASK_SOURCES for all sources).
-_SUV_ONLY_SOURCES: frozenset[str] = frozenset({"revised", "lion", "lion_postprocessed"})
+_SUV_ONLY_SOURCES: frozenset[str] = frozenset({"revised", "lion", "lion_postprocessed", "revised_postprocessed"})
 DEFAULT_LABEL_GLOB = "PETseg_revised.nii"
 
 
@@ -80,6 +80,9 @@ def resolve_mask(
     if mask_source == "lion_postprocessed":
         mask_path = os.path.join(study_dirpath, f"PETseg_LION{POSTPROCESSED_SUFFIX}.nii.gz")
         return (mask_path if os.path.exists(mask_path) else None), "TumorStatsLIONPostprocessed"
+    if mask_source == "revised_postprocessed":
+        mask_path = os.path.join(study_dirpath, f"PETseg_revised{POSTPROCESSED_SUFFIX}.nii.gz")
+        return (mask_path if os.path.exists(mask_path) else None), "TumorStatsRevisedPostprocessed"
     fname = "PETseg.nii.gz" if metric == "SUV" else "PETsegSUL.nii.gz"
     key = "TumorStats" if metric == "SUV" else "TumorStatsSUL"
     mask_path = os.path.join(study_dirpath, fname)
