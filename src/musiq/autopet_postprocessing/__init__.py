@@ -54,7 +54,7 @@ def autopet_postprocessing_entrypoint() -> None:
         help="Remove a lesion overlapping >= this many lacrimal voxels.",
     )
     parser.add_argument(
-        "--small-vox-max-mm3",
+        "--small-vol-max-mm3",
         type=float,
         default=VOX_REMOVE_MM3,
         help="Lesions with this volume in mm³ or less (and outside prostate) are removed.",
@@ -104,7 +104,7 @@ def autopet_postprocessing_entrypoint() -> None:
 
     SmallVoxRemover(
         input_dirpath=args.input_dirpath,
-        max_mm3=args.small_vox_max_mm3,
+        max_mm3=args.small_vol_max_mm3,
         multiprocessing=args.multiprocessing,
         max_workers=args.max_workers,
         limit=args.limit,

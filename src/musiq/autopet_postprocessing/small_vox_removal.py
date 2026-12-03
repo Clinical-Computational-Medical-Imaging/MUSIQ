@@ -91,7 +91,7 @@ class SmallVoxRemover:
 
             summary = {
                 "total_sessions": len(sub_dirs),
-                "small_vox_max_mm3": self.max_mm3,
+                "small_vol_max_mm3": self.max_mm3,
                 "total_patients_with_removed_lesions": len(per_patient),
                 "total_removed_lesions": len(rows),
                 "per_patient": [
@@ -244,7 +244,7 @@ class SmallVoxRemover:
 
 def small_vox_removal_entrypoint():
     from musiq.utils import create_logger
-    create_logger("musiq.autopet_postprocessing.small_vox_removal") 
+    create_logger("musiq.autopet_postprocessing.small_vol_removal") 
     
     parser = argparse.ArgumentParser(
         description="Remove small lesions outside the prostate from the lacrimal-cleaned masks (<mask>_postprocessed)."
