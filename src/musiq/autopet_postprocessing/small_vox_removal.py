@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 # Config
 # --------------------------------------------------------------------------- #
 PROSTATE_LABEL = 111  # CADS combined 1..167 map: Prostate
-Vox_remove_mm3 = 100.0  # lesions of this volume (mm³) or smaller are candidates for removal
+VOX_REMOVE_MM3 = 100.0  # lesions of this volume (mm³) or smaller are candidates for removal
 OUT_JSON = "small_vol_mm3_removed.json"
 
 
@@ -43,7 +43,7 @@ class SmallVoxRemover:
     def __init__(
         self,
         input_dirpath,
-        max_mm3=Vox_remove_mm3,
+        max_mm3=VOX_REMOVE_MM3,
         multiprocessing=False,
         max_workers=5,
         limit=None,
@@ -258,7 +258,7 @@ def small_vox_removal_entrypoint():
     parser.add_argument(
         "--small-vol-max-mm3",
         type=float,
-        default=Vox_remove_mm3,
+        default=VOX_REMOVE_MM3,
         help="Lesions with this volume in mm³ or less (and outside prostate) are removed.",
     )
     parser.add_argument(

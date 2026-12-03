@@ -3,7 +3,7 @@ import argparse
 from .arm_lesions import ArmLesionRemover
 from .lacrimal_removal import DEFAULT_MASKS as _DEFAULT_MASKS
 from .lacrimal_removal import MASK_CHOICES, MIN_LAC_VOX_DEFAULT, NEAR_MM_DEFAULT, LacrimalRemover
-from .small_vox_removal import Vox_remove_mm3, SmallVoxRemover
+from .small_vox_removal import VOX_REMOVE_MM3, SmallVoxRemover
 
 
 def autopet_postprocessing_entrypoint() -> None:
@@ -56,7 +56,7 @@ def autopet_postprocessing_entrypoint() -> None:
     parser.add_argument(
         "--small-vox-max-mm3",
         type=float,
-        default=Vox_remove_mm3,
+        default=VOX_REMOVE_MM3,
         help="Lesions with this volume in mm³ or less (and outside prostate) are removed.",
     )
     parser.add_argument(
