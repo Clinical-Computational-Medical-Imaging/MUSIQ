@@ -1,29 +1,3 @@
-"""
-Remove small lesions (<= SMALL_VOX_MAX voxels) that lie outside the prostate.
-Run this AFTER lacrimal_removal.py and arm_lesions.py: it reads <mask>_postprocessed.nii.gz (the lacrimal-cleaned
-mask) and never touches the original mask or the lacrimal outputs.
-
-Choose which mask(s) to process by passing --masks:
-  --masks PETseg                            # SUV only
-  --masks PETseg_revised                    # doctors' annotation
-  --masks PETseg PETsegSUL                  # both model masks
-  --masks PETseg PETsegSUL PETseg_revised   # all three
-If --masks is not given, it defaults to PETseg PETsegSUL PETseg_revised PETseg_LION (missing masks are skipped).
-
-Per session and mask:
-  <mask>_postprocessed.nii.gz         updated IN PLACE: the small lesions are removed from it
-  <mask>_postprocessedRemoved.nii.gz  the small lesions are ADDED to it, so it holds every lesion removed so far
-                                      (lacrimal + arm + small), labels kept, 0 elsewhere. No separate file is made.
-Rerunning this script on the same _postprocessed is safe: nothing more is removed and the removed-lesions
-file is unchanged. If lacrimal_removal.py is rerun (which rebuilds _postprocessed and _postprocessedRemoved from
-the original mask), run arm_lesions.py and this script again afterwards.
-Pass --no-save to only log and write nothing.
-
-for running from the terminal: SmallVoxRemover("/path/to/processed", multiprocessing=True, max_workers=5).run()
-for running from SLURM: python3 small_vox_removal.py --input-dirpath /path/to/processed --masks PETseg_revised
-all three steps in order: musiq_autopet_postprocess --input-dirpath /path/to/processed
-"""
-
 import argparse
 import json
 import logging
@@ -54,8 +28,8 @@ logger = logging.getLogger(__name__)
 # Config
 # --------------------------------------------------------------------------- #
 PROSTATE_LABEL = 111  # CADS combined 1..167 map: Prostate
-SMALL_VOX_MAX_DEFAULT = 2  # lesions of this size (in voxels) or smaller are candidates for removal
-OUT_JSON = "small_vox_removed_components.json"
+VOX_REMOVE_MM3 = 100.0  # lesions of this volume (mm³) or smaller are candidates for removal
+OUT_JSON = "small_vol_mm3_removed.json"
 
 
 def save_atomic(arr, ref_img, out_file):
@@ -69,7 +43,7 @@ class SmallVoxRemover:
     def __init__(
         self,
         input_dirpath,
-        max_vox=SMALL_VOX_MAX_DEFAULT,
+        max_mm3=VOX_REMOVE_MM3,
         multiprocessing=False,
         max_workers=5,
         limit=None,
@@ -80,7 +54,7 @@ class SmallVoxRemover:
         self.masks = list(masks) if masks else list(DEFAULT_MASKS)
         self.save_mask = save_mask
         self.input_dirpath = input_dirpath
-        self.max_vox = max_vox
+        self.max_mm3 = max_mm3
         self.multiprocessing = multiprocessing
         self.max_workers = max_workers
         self.limit = limit
@@ -117,7 +91,7 @@ class SmallVoxRemover:
 
             summary = {
                 "total_sessions": len(sub_dirs),
-                "small_vox_max": self.max_vox,
+                "small_vol_max_mm3": self.max_mm3,
                 "total_patients_with_removed_lesions": len(per_patient),
                 "total_removed_lesions": len(rows),
                 "per_patient": [
@@ -151,7 +125,7 @@ class SmallVoxRemover:
             for r in rows:
                 logger.info(
                     f"  {r['patient_id']}/{r['session']} [{r['mask_name']}] lesion {r['component_id']}: "
-                    f"{r['voxels']} vox, touches {r['touches']}",
+                    f"{r['volume_mm3']} mm³ ({r['voxels']} vox), touches {r['touches']}",
                 )
         else:
             logger.warning("\nNo lesions removed in any session.")
@@ -188,6 +162,7 @@ class SmallVoxRemover:
 
         mask_img = nib.squeeze_image(nib.load(str(in_path)))
         data = mask_img.get_fdata()
+        vox_mm3 = float(np.prod(mask_img.header.get_zooms()[:3]))  # mm³ per voxel, from this scanner's PET spacing
 
         # resample CADS onto this mask's grid (cached per grid)
         key = (mask_img.shape, mask_img.affine.tobytes())
@@ -199,7 +174,8 @@ class SmallVoxRemover:
         # lesions + vectorized per-lesion stats
         cc, n = cc3d.connected_components((data > 0).astype(np.int32), connectivity=CONNECTIVITY, return_N=True)
         logger.info(
-            f"  [{mask_name}] input {in_path.name} | prostate vox on PET grid: {int(prostate.sum())} | lesions: {n}",
+            f"  [{mask_name}] input {in_path.name} | voxel {vox_mm3:.2f} mm³ | "
+            f"prostate vox on PET grid: {int(prostate.sum())} | lesions: {n}",
         )
         if n:
             stats = cc3d.statistics(cc)
@@ -209,6 +185,7 @@ class SmallVoxRemover:
         rows, drop = [], []
         for lid in range(1, n + 1):
             vox = int(sizes[lid])
+            vol_mm3 = vox * vox_mm3
             in_prostate = int(prostate_counts[lid])
 
             box = boxes[lid]
@@ -217,12 +194,13 @@ class SmallVoxRemover:
             touches = {NAMES.get(int(v), int(v)): int(c) for v, c in zip(vals, counts, strict=False) if v != 0}
 
             # --- removal decision ---
-            remove = vox <= self.max_vox and in_prostate == 0
+            remove = vol_mm3 <= self.max_mm3 and in_prostate == 0
 
             # verbose per-lesion line for EVERY lesion (calibration view)
             flag = "  <-- REMOVE (small, outside prostate)" if remove else ""
             logger.info(
-                f"    [{tag}] lesion {lid:>2}: {vox:>6} vox | in prostate {in_prostate:>5} | touches {touches}{flag}",
+                f"    [{tag}] lesion {lid:>2}: {vol_mm3:>8.1f} mm³ ({vox:>6} vox) | "
+                f"in prostate {in_prostate:>5} | touches {touches}{flag}",
             )
 
             if not remove:
@@ -237,6 +215,7 @@ class SmallVoxRemover:
                     "component_id": lid,
                     "reason": "small, outside prostate",
                     "voxels": vox,
+                    "volume_mm3": round(vol_mm3, 2),
                     "in_prostate": in_prostate,
                     "touches": touches,
                 }
@@ -264,6 +243,9 @@ class SmallVoxRemover:
 
 
 def small_vox_removal_entrypoint():
+    from musiq.utils import create_logger
+    create_logger("musiq.autopet_postprocessing.small_vol_removal") 
+    
     parser = argparse.ArgumentParser(
         description="Remove small lesions outside the prostate from the lacrimal-cleaned masks (<mask>_postprocessed)."
     )
@@ -274,10 +256,10 @@ def small_vox_removal_entrypoint():
         help="Processed data root; searched recursively for sessions with CTcads + <mask>_postprocessed.",
     )
     parser.add_argument(
-        "--small-vox-max",
-        type=int,
-        default=SMALL_VOX_MAX_DEFAULT,
-        help="Lesions with this many voxels or fewer (and outside prostate) are removed.",
+        "--small-vol-max-mm3",
+        type=float,
+        default=VOX_REMOVE_MM3,
+        help="Lesions with this volume in mm³ or less (and outside prostate) are removed.",
     )
     parser.add_argument(
         "--masks",
@@ -292,7 +274,9 @@ def small_vox_removal_entrypoint():
     parser.add_argument(
         "--multiprocessing", action="store_true", help="Process sessions in parallel with a process pool."
     )
-    parser.add_argument("--max-workers", type=int, default=5)
+    parser.add_argument(
+        "--max-workers", type=int, default=5, help="Max number of processes to use when --multiprocessing is set."
+    )
     parser.add_argument(
         "--limit", type=int, default=None, help="Only process the first N sessions found (for test runs)."
     )
@@ -306,7 +290,7 @@ def small_vox_removal_entrypoint():
 
     SmallVoxRemover(
         input_dirpath=args.input_dirpath,
-        max_vox=args.small_vox_max,
+        max_mm3=args.small_vol_max_mm3,
         multiprocessing=args.multiprocessing,
         max_workers=args.max_workers,
         limit=args.limit,
