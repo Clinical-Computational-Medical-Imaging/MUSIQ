@@ -168,6 +168,7 @@ class BoaInference:
             "python",
             "-m",
             "body_organ_analysis",
+            "--bca-no-pdf",
             "--input-image",
             "/workspace/CT.nii.gz",
             "--output-dir",
