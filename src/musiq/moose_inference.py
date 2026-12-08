@@ -4,6 +4,7 @@ import os
 from moosez import moose
 
 from musiq.utils import create_logger, list_patient_dirs
+from .workflow import build_cohort_info
 
 logger = create_logger("musiq.moose_inference")
 
@@ -100,6 +101,10 @@ def moose_inference_entrypoint() -> None:
         input_dirpath_processed=args.input_dirpath_processed,
         moose_task=args.moose_task,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

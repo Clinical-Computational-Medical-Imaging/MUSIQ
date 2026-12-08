@@ -6,6 +6,8 @@ import shutil
 import subprocess
 
 from .utils import list_patient_dirs
+from .workflow import build_cohort_info
+
 
 logger = logging.getLogger(__name__)
 
@@ -339,6 +341,10 @@ def boa_inference_entrypoint() -> None:
         runtime=args.boa_runtime,
         sif_path=args.boa_sif,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

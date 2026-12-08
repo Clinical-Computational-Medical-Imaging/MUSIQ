@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from .utils import list_patient_dirs
+from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,10 @@ def plot_summary_entrypoint() -> None:
     PlotSummary(
         input_dirpath_processed=args.input_dirpath_processed,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

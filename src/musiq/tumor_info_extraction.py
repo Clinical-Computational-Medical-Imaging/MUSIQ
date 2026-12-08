@@ -18,6 +18,7 @@ from .radiomics_extraction import (
     resample_label_to_image_grid,
     resolve_mask,
 )
+from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 
@@ -698,6 +699,10 @@ def tumor_info_extraction_entrypoint() -> None:
             label_glob=args.label_glob,
             workers=args.workers,
         ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

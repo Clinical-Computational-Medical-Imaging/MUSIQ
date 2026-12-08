@@ -9,7 +9,10 @@ import shutil
 import sys
 import tempfile
 
-logger = logging.getLogger(__name__)
+from .utils import create_logger
+from .workflow import build_cohort_info
+
+logger = create_logger("musiq.lion_inference")
 
 # Must match RESERVED_PROCESSED_DIRS in utils.py — inlined here because this script runs in .venv_lion.
 _RESERVED_DIRS = {"cads_staging", "plots", "logger"}
@@ -150,6 +153,10 @@ def lion_inference_entrypoint() -> None:
         lion_model=args.lion_model,
         lion_accelerator=args.lion_accelerator,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

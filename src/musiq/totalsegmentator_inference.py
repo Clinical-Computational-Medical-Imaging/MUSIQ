@@ -8,6 +8,7 @@ from totalsegmentator.nifti_ext_header import load_multilabel_nifti
 from totalsegmentator.python_api import totalsegmentator
 
 from .utils import is_mr_filename, list_patient_dirs, load_mr_keywords
+from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +170,10 @@ def totalsegmentator_inference_entrypoint() -> None:
     TotalSegmentatorInference(
         input_dirpath_processed=args.input_dirpath_processed,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

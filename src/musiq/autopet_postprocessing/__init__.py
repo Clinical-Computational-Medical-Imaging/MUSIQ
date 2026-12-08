@@ -5,6 +5,10 @@ from .lacrimal_removal import DEFAULT_MASKS as _DEFAULT_MASKS
 from .lacrimal_removal import MASK_CHOICES, MIN_LAC_VOX_DEFAULT, NEAR_MM_DEFAULT, LacrimalRemover
 from .small_vox_removal import VOX_REMOVE_MM3, SmallVoxRemover
 
+from ..utils import create_logger
+from ..workflow import build_cohort_info
+
+logger = create_logger("musiq.autopet_postprocessing")
 
 def autopet_postprocessing_entrypoint() -> None:
     """Run all three AutoPET postprocessing steps in order: lacrimal → arm → small-vox."""
@@ -112,6 +116,10 @@ def autopet_postprocessing_entrypoint() -> None:
         masks=args.masks,
         save_mask=save,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

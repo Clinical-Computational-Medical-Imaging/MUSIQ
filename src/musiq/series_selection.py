@@ -31,6 +31,7 @@ from .utils import (
     select_dominant_ct_acquisition,
     setup_series_keywords,
 )
+from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 
@@ -1298,7 +1299,15 @@ def series_selection_entrypoint():
         mr_exclusion_keywords=args.mr_exclusion_keywords,
     )
 
-    SeriesSelection(input_dirpath=args.input_dir, output_dirpath=args.output_dir, series_keywords=series_keywords).run()
+    SeriesSelection(
+        input_dirpath=args.input_dir, 
+        output_dirpath=args.output_dir, 
+        series_keywords=series_keywords
+        ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":
