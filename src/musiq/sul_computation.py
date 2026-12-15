@@ -6,6 +6,7 @@ import pathlib as plb
 import nibabel as nib
 import pydicom
 
+from .cohort_info import build_cohort_info
 from .utils import (
     calculate_suv_factor,
     convert_pet,
@@ -215,7 +216,13 @@ def sul_computation_entrypoint() -> None:
     )
     args = parser.parse_args()
 
-    SulInference(input_dirpath_processed=args.input_dirpath_processed).run()
+    SulInference(
+        input_dirpath_processed=args.input_dirpath_processed
+        ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

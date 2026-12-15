@@ -78,3 +78,6 @@ logger/
 autopet-3-submission/
 autopet-3-model/
 CADS/
+
+# Apptainer/Singularity images (built locally from *.def, too large for git)
+*.sif

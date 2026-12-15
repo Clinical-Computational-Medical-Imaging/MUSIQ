@@ -38,11 +38,14 @@ The pipeline depends on two external repos/checkpoints cloned into the repo root
 - `autopet-3-model/` — AutoPET3 nnU-Net checkpoint unzipped from Zenodo. `workflow.py` hardcodes the path `autopet-3-model/Dataset222_AutoPETIII_2024/autoPET3_Trainer__nnUNetResEncUNetLPlansMultiTalent__3d_fullres_bs3`.
 - `CADS/` — cloned from `murong-xu/CADS`; `cads_inference.py` does `sys.path.insert` on `../../CADS` and imports `cads.utils.*`. Model weights are downloaded on first inference.
 
-Two virtual environments are required because Moose has conflicting dependencies:
+Moose and LION have conflicting dependencies, so each needs its own environment next to the main one:
 - `.venv` — main environment (`pip install -r requirements.txt`).
-- `.venv_moose` — Moose only (`pip install -r requirements_moose.txt` + `moosez --no-deps`).
+- Moose env — `pip install -r requirements_moose.txt` + `moosez --no-deps`, either as venv `.venv_moose` or as a conda env (default name `musiq_moose`). `requirements_moose.txt` installs `musiq` editable into it.
+- LION env — `pip install -r requirements_lion.txt` (`lionz` + editable `musiq`), as venv (`.venv_lion`) or conda env (e.g. `musiq_lion`).
 
-`workflow.py` runs Moose by shelling out to `.venv_moose`'s Python interpreter as a subprocess (see `run()`), so the Moose stage only works if `.venv_moose` exists at the repo root. The TotalSegmentator muscle/fat stage needs a TS license set via `totalseg_set_license`.
+`workflow.py` runs Moose as a subprocess with that env's interpreter (`python -m musiq.moose_inference`, a module run so the relative imports resolve). Moose and LION select their env the same way: by default the venv `.venv_moose` / `.venv_lion` (relative to the cwd; `--moose-venv` / `--lion-venv`), or a conda env via `--moose-conda-env` / `--lion-conda-env`, which takes precedence (a name resolves to `~/.conda/envs/<name>`, a path is used as is). Moose runs that env's `python`, LION its `musiq_lion_inference`.
+
+`moose` is not in the default task list. BOA defaults to `--boa-runtime docker`; on HPC BOA runs via Apptainer (see `docs/cluster.md`); its image's PyTorch has no kernels for Blackwell GPUs, so request a supported GPU type. The TotalSegmentator muscle/fat stage needs a TS license set via `totalseg_set_license`.
 
 See `README.md` for the exact clone/curl/unzip sequence and the Docker path.
 
