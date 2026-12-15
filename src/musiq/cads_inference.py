@@ -20,8 +20,8 @@ from cads.dataset_utils.preprocessing import preprocess_nifti_and_save_to_dir, r
 from cads.utils.inference import predict_preprocessed_images
 from cads.utils.libs import check_or_download_model_weights, get_model_weights_dir, setup_nnunet_env
 
+from .cohort_info import build_cohort_info
 from .utils import create_logger, list_patient_dirs
-from .workflow import build_cohort_info
 
 setup_nnunet_env()
 logger = create_logger("musiq.cads_inference")

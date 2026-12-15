@@ -8,8 +8,8 @@ import nibabel as nib
 import numpy as np
 from totalsegmentator.nifti_ext_header import load_multilabel_nifti
 
+from .cohort_info import build_cohort_info
 from .utils import is_mr_filename, list_patient_dirs, load_mr_keywords
-from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 

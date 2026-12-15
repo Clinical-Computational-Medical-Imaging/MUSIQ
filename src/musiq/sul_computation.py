@@ -6,6 +6,7 @@ import pathlib as plb
 import nibabel as nib
 import pydicom
 
+from .cohort_info import build_cohort_info
 from .utils import (
     calculate_suv_factor,
     convert_pet,
@@ -13,7 +14,6 @@ from .utils import (
     list_patient_dirs,
     resolve_pet_decay_reference,
 )
-from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 

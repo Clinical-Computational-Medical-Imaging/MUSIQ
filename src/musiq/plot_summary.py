@@ -4,8 +4,8 @@ import os
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs
-from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 

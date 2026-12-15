@@ -9,8 +9,8 @@ import shutil
 import sys
 import tempfile
 
+from .cohort_info import build_cohort_info
 from .utils import create_logger
-from .workflow import build_cohort_info
 
 logger = create_logger("musiq.lion_inference")
 

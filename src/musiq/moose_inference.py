@@ -4,7 +4,7 @@ import os
 from moosez import moose
 
 from musiq.utils import create_logger, list_patient_dirs
-from .workflow import build_cohort_info
+from .cohort_info import build_cohort_info
 
 logger = create_logger("musiq.moose_inference")
 

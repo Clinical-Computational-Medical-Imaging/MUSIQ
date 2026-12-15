@@ -11,6 +11,7 @@ from scipy import ndimage
 from tqdm import tqdm
 
 from . import metrics, utils
+from .cohort_info import build_cohort_info
 from .mask_sources import MASK_SOURCES
 from .radiomics_extraction import (
     _SUV_ONLY_SOURCES,
@@ -18,7 +19,6 @@ from .radiomics_extraction import (
     resample_label_to_image_grid,
     resolve_mask,
 )
-from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 

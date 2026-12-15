@@ -13,6 +13,7 @@ import nibabel as nib
 import numpy as np
 import pydicom
 
+from .cohort_info import build_cohort_info
 from .utils import (
     agnostic_path,
     calculate_suv_factor,
@@ -31,7 +32,6 @@ from .utils import (
     select_dominant_ct_acquisition,
     setup_series_keywords,
 )
-from .workflow import build_cohort_info
 
 logger = logging.getLogger(__name__)
 
@@ -1305,8 +1305,8 @@ def series_selection_entrypoint():
         series_keywords=series_keywords
         ).run()
 
-    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
-    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Rebuilding cohort_info.json under {args.output_dir}")
+    cohort_info = build_cohort_info(args.output_dir)
     logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 

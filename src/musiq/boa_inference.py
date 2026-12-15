@@ -5,8 +5,8 @@ import pathlib as plb
 import shutil
 import subprocess
 
+from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs
-from .workflow import build_cohort_info
 
 
 logger = logging.getLogger(__name__)
@@ -168,7 +168,6 @@ class BoaInference:
             "python",
             "-m",
             "body_organ_analysis",
-            "--bca-no-pdf",
             "--input-image",
             "/workspace/CT.nii.gz",
             "--output-dir",
@@ -309,7 +308,12 @@ def boa_inference_entrypoint() -> None:
     )
     parser.add_argument("--boa-image", type=str, default="shipai/boa-cli", help="BOA Docker image tag.")
     parser.add_argument("--boa-fast", action="store_true", help="Use the fast single-fold BCA variant.")
-    parser.add_argument("--boa-no-pdf", action="store_true", help="Skip the BCA PDF report (keep JSON measurements).")
+    parser.add_argument(
+        "--boa-no-pdf",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Skip the BCA PDF report (keep JSON measurements). Default: on; use --no-boa-no-pdf to get the PDF.",
+    )
     parser.add_argument("--boa-device", type=str, default="gpu", help="BOA device: gpu, cuda or cpu.")
     parser.add_argument(
         "--boa-no-reuse-total",
