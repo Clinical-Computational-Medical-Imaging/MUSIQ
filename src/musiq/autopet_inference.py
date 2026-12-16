@@ -8,7 +8,9 @@ import tempfile
 
 import torch
 
+from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs, resample_image
+
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +172,17 @@ def autopet_inference_entrypoint() -> None:
         help="Path to the input folder containing the PET metric files",
         required=True,
     )
-    parser.add_argument("--nnunet-checkpoint", type=str, help="Path to the nnunet checkpoint folder")
+    parser.add_argument(
+        "--nnunet-checkpoint",
+        type=str,
+        # Same checkpoint the workflow uses (repo root / autopet-3-model / ...).
+        default=str(
+            plb.Path(__file__).parent.parent.parent
+            / "autopet-3-model/Dataset222_AutoPETIII_2024"
+            / "autoPET3_Trainer__nnUNetResEncUNetLPlansMultiTalent__3d_fullres_bs3"
+        ),
+        help="Path to the nnunet checkpoint folder (default: the repo's autopet-3-model checkpoint).",
+    )
     parser.add_argument(
         "--pet-metric",
         type=str,
@@ -186,6 +198,10 @@ def autopet_inference_entrypoint() -> None:
         autopet_checkpoint_dirpath=args.nnunet_checkpoint,
         pet_metric=args.pet_metric,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

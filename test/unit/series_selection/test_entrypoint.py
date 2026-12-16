@@ -9,6 +9,8 @@ def _patch_common(mocker):
     # attribute it writes to). Patching the attribute itself ensures it's restored on teardown, so
     # later tests' caplog-based assertions against the real logger keep working.
     mocker.patch("musiq.series_selection.logger")
+    # The entrypoint rebuilds cohort_info.json under --output-dir; the fake paths don't exist.
+    mocker.patch("musiq.series_selection.build_cohort_info", return_value={})
     return mocker.patch("musiq.series_selection.SeriesSelection")
 
 

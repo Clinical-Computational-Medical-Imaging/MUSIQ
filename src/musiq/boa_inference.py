@@ -5,7 +5,9 @@ import pathlib as plb
 import shutil
 import subprocess
 
+from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs
+
 
 logger = logging.getLogger(__name__)
 
@@ -306,7 +308,12 @@ def boa_inference_entrypoint() -> None:
     )
     parser.add_argument("--boa-image", type=str, default="shipai/boa-cli", help="BOA Docker image tag.")
     parser.add_argument("--boa-fast", action="store_true", help="Use the fast single-fold BCA variant.")
-    parser.add_argument("--boa-no-pdf", action="store_true", help="Skip the BCA PDF report (keep JSON measurements).")
+    parser.add_argument(
+        "--boa-no-pdf",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Skip the BCA PDF report (keep JSON measurements). Default: on; use --no-boa-no-pdf to get the PDF.",
+    )
     parser.add_argument("--boa-device", type=str, default="gpu", help="BOA device: gpu, cuda or cpu.")
     parser.add_argument(
         "--boa-no-reuse-total",
@@ -339,6 +346,10 @@ def boa_inference_entrypoint() -> None:
         runtime=args.boa_runtime,
         sif_path=args.boa_sif,
     ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

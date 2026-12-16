@@ -1,32 +1,15 @@
-import json
 import multiprocessing as mp
 import os
 import pathlib as plb
 import platform
 import subprocess
 
-from .radiomics_extraction import _SUV_ONLY_SOURCES, MASK_SOURCES
-from .utils import RESERVED_PROCESSED_DIRS, create_logger, setup_series_keywords
+from .cohort_info import build_cohort_info
+from .mask_sources import MASK_SOURCES
+from .radiomics_extraction import _SUV_ONLY_SOURCES
+from .utils import create_logger, setup_series_keywords
 
 _REPO_ROOT = plb.Path(__file__).parent.parent.parent
-
-
-def build_cohort_info(output_dirpath: str) -> dict:
-    """Rebuild ``cohort_info.json`` by merging every ``patient_info.json`` (orphaned patients dropped)."""
-    cohort_info = {}
-    for dirpath, dirnames, filenames in os.walk(output_dirpath):
-        # Don't descend into non-patient dirs (e.g. cads_staging intermediates).
-        dirnames[:] = [d for d in dirnames if d not in RESERVED_PROCESSED_DIRS]
-        if "patient_info.json" in filenames:
-            with open(os.path.join(dirpath, "patient_info.json")) as json_file:
-                patient_info = json.load(json_file)
-                patient_id = patient_info.get("PatientID", "Unknown")
-                cohort_info.update({patient_id: patient_info})
-
-    with open(os.path.join(output_dirpath, "cohort_info.json"), "w") as f:
-        json.dump(cohort_info, f)
-
-    return cohort_info
 
 
 class Workflow:
@@ -55,15 +38,17 @@ class Workflow:
         boa_weights_path: str | None = None,
         boa_image: str = "shipai/boa-cli",
         boa_fast: bool = False,
-        boa_no_pdf: bool = False,
+        boa_no_pdf: bool = True,
         boa_device: str = "gpu",
         boa_reuse_total: bool = True,
         boa_runtime: str = "docker",
         boa_sif: str | None = None,
         lion_model: str = "fdg",
         lion_accelerator: str | None = None,
-        lion_conda_env: str = "lion",
-        lion_venv: str | None = None,
+        lion_conda_env: str | None = None,
+        lion_venv: str = ".venv_lion",
+        moose_conda_env: str | None = None,
+        moose_venv: str = ".venv_moose",
         postprocessing_workers: int | None = None,
     ) -> None:
         """
@@ -121,7 +106,6 @@ class Workflow:
                 "totalsegmentator",
                 "tumor",
                 "plot",
-                "moose",
                 "muscle_fat",
                 "sul",
                 "cads",
@@ -175,6 +159,8 @@ class Workflow:
         self.lion_accelerator = lion_accelerator
         self.lion_conda_env = lion_conda_env
         self.lion_venv = lion_venv
+        self.moose_conda_env = moose_conda_env
+        self.moose_venv = moose_venv
         self.postprocessing_workers = postprocessing_workers
         self.boa_weights_path = boa_weights_path
         self.boa_image = boa_image
@@ -308,10 +294,15 @@ class Workflow:
 
         if self.lion:
             logger.info("\n" + "#" * 50 + "\nStarting LION Inference\n" + "#" * 50)
-            if self.lion_venv:
-                _lion_bin = plb.Path(self.lion_venv) / "bin/musiq_lion_inference"
+            # A given conda env wins over the venv (default .venv_lion).
+            if self.lion_conda_env:
+                lion_env = plb.Path.home() / ".conda/envs" / self.lion_conda_env
             else:
-                _lion_bin = plb.Path.home() / ".conda/envs" / self.lion_conda_env / "bin/musiq_lion_inference"
+                lion_env = plb.Path(self.lion_venv)
+            # Console scripts live in Scripts\*.exe on Windows (venv and conda), in bin/ elsewhere.
+            _lion_bin = lion_env / (
+                "Scripts/musiq_lion_inference.exe" if platform.system() == "Windows" else "bin/musiq_lion_inference"
+            )
             cmd = [
                 str(_lion_bin),
                 "--input-dirpath-processed",
@@ -369,19 +360,26 @@ class Workflow:
 
         if self.moose:
             logger.info("\n" + "#" * 50 + "\nStarting Moose Inference\n" + "#" * 50)
-            # Run Moosez with the Python interpreter from another venv:
-            if platform.system() == "Windows":
-                logger.info("Using Windows paths to start the moose_venv Python interpreter.")
-                moose_venv_python = os.path.join(os.getcwd(), ".venv_moose", "Scripts", "python.exe")
+            # Run Moosez with the Python interpreter of its own env; a given conda env wins over the venv
+            # (default .venv_moose):
+            if self.moose_conda_env:
+                moose_env = plb.Path.home() / ".conda/envs" / self.moose_conda_env
             else:
-                logger.info("Using Linux paths to start the moose_venv Python interpreter.")
-                moose_venv_python = os.path.join(os.getcwd(), ".venv_moose", "bin", "python")
+                moose_env = plb.Path(self.moose_venv)
+            # Windows: a venv has Scripts\python.exe, a conda env python.exe in its root; elsewhere bin/python.
+            if platform.system() == "Windows":
+                moose_python = moose_env / ("python.exe" if self.moose_conda_env else "Scripts/python.exe")
+            else:
+                moose_python = moose_env / "bin/python"
+            logger.info(f"Using Moose Python interpreter: {moose_python}")
 
-            moose_script = os.path.join(os.getcwd(), "src", "musiq", "moose_inference.py")
+            # Run as module (-m) so the relative imports in moose_inference.py resolve;
+            # musiq must be installed in the moose env (requirements_moose.txt installs it via -e .).
             cmd = [
-                moose_venv_python,
-                moose_script,
-                "--input-dirpath",
+                str(moose_python),
+                "-m",
+                "musiq.moose_inference",
+                "--input-dirpath-processed",
                 self.output_dirpath,
                 "--moose_task",
                 "clin_ct_organs",
@@ -562,7 +560,12 @@ def workflow_entrypoint():
     )
     parser.add_argument("--boa-image", type=str, default="shipai/boa-cli", help="BOA Docker image tag.")
     parser.add_argument("--boa-fast", action="store_true", help="Use the fast single-fold BCA variant.")
-    parser.add_argument("--boa-no-pdf", action="store_true", help="Skip the BCA PDF report (keep JSON measurements).")
+    parser.add_argument(
+        "--boa-no-pdf",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Skip the BCA PDF report (keep JSON measurements). Default: on; use --no-boa-no-pdf to get the PDF.",
+    )
     parser.add_argument("--boa-device", type=str, default="gpu", help="BOA device: gpu, cuda or cpu.")
     parser.add_argument(
         "--boa-no-reuse-total",
@@ -599,15 +602,28 @@ def workflow_entrypoint():
     parser.add_argument(
         "--lion-conda-env",
         type=str,
-        default="lion",
-        help="Name of the conda environment that contains musiq_lion_inference (default: 'lion').",
+        default=None,
+        help="Conda env (name in ~/.conda/envs or path) containing musiq_lion_inference, e.g. 'musiq_lion'. "
+        "When set, takes precedence over --lion-venv.",
     )
     parser.add_argument(
         "--lion-venv",
         type=str,
+        default=".venv_lion",
+        help="Path to a Python venv containing musiq_lion_inference (default: .venv_lion).",
+    )
+    parser.add_argument(
+        "--moose-conda-env",
+        type=str,
         default=None,
-        help="Path to a Python venv containing musiq_lion_inference (e.g. .venv_lion). "
-        "When set, takes precedence over --lion-conda-env.",
+        help="Conda env (name in ~/.conda/envs or path) with moosez + musiq, e.g. 'musiq_moose'. "
+        "When set, takes precedence over --moose-venv.",
+    )
+    parser.add_argument(
+        "--moose-venv",
+        type=str,
+        default=".venv_moose",
+        help="Path to a Python venv with moosez + musiq (default: .venv_moose).",
     )
     args = parser.parse_args()
 
@@ -648,27 +664,10 @@ def workflow_entrypoint():
         lion_accelerator=args.lion_accelerator,
         lion_conda_env=args.lion_conda_env,
         lion_venv=args.lion_venv,
+        moose_conda_env=args.moose_conda_env,
+        moose_venv=args.moose_venv,
         postprocessing_workers=args.postprocessing_workers,
     ).run()
-
-
-def cohort_info_entrypoint():
-    """Entrypoint to rebuild cohort_info.json from the processed tree without running any stage."""
-    logger = create_logger("musiq.cohort_info")
-
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Rebuild cohort_info.json fresh from all patient_info.json files.")
-    parser.add_argument(
-        "--input-dirpath-processed",
-        required=True,
-        help="Path to the processed output directory (root containing the per-patient folders).",
-    )
-    args = parser.parse_args()
-
-    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
-    cohort_info = build_cohort_info(args.input_dirpath_processed)
-    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

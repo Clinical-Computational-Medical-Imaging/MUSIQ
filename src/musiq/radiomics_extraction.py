@@ -12,6 +12,7 @@ from nilearn.image.resampling import BoundingBoxError
 from . import metrics
 
 # Mask sources (``mask_source``): "autopet" = pipeline PETseg/PETsegSUL mask, "revised" = physician
+from .cohort_info import build_cohort_info
 from .mask_sources import MASK_SOURCES, POSTPROCESSED_SUFFIX
 from .utils import RESERVED_PROCESSED_DIRS, get_spacing_from_niftipath, make_json_safe, resample_image
 
@@ -462,6 +463,10 @@ def radiomics_extraction_entrypoint() -> None:
             label_glob=args.label_glob,
             workers=args.workers,
         ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

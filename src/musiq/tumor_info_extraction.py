@@ -11,6 +11,7 @@ from scipy import ndimage
 from tqdm import tqdm
 
 from . import metrics, utils
+from .cohort_info import build_cohort_info
 from .mask_sources import MASK_SOURCES
 from .radiomics_extraction import (
     _SUV_ONLY_SOURCES,
@@ -700,6 +701,10 @@ def tumor_info_extraction_entrypoint() -> None:
             label_glob=args.label_glob,
             workers=args.workers,
         ).run()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

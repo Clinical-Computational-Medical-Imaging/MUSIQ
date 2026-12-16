@@ -20,10 +20,12 @@ from cads.dataset_utils.preprocessing import preprocess_nifti_and_save_to_dir, r
 from cads.utils.inference import predict_preprocessed_images
 from cads.utils.libs import check_or_download_model_weights, get_model_weights_dir, setup_nnunet_env
 
-from .utils import list_patient_dirs
+from .cohort_info import build_cohort_info
+from .utils import create_logger, list_patient_dirs
 
 setup_nnunet_env()
-logger = logging.getLogger(__name__)
+logger = create_logger("musiq.cads_inference")
+
 
 VALID_TASK_IDS = {551, 552, 553, 554, 555, 556, 557, 558, 559}
 
@@ -415,7 +417,15 @@ def cads_preprocess_entrypoint() -> None:
     parser = argparse.ArgumentParser(description="CADS staged pipeline — stage 1: preprocess CTs (CPU).")
     _add_common_args(parser)
     args = parser.parse_args()
-    CadsInference(args.input_dirpath_processed, tasks=args.cads_tasks, work_dir=args.cads_work_dir).preprocess()
+    CadsInference(
+        args.input_dirpath_processed, 
+        tasks=args.cads_tasks, 
+        work_dir=args.cads_work_dir
+        ).preprocess()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 def cads_inference_entrypoint() -> None:
@@ -435,8 +445,15 @@ def cads_inference_entrypoint() -> None:
     parser.add_argument("--cpu", action="store_true", help="Run inference on CPU instead of GPU.")
     args = parser.parse_args()
     CadsInference(
-        args.input_dirpath_processed, tasks=args.cads_tasks, work_dir=args.cads_work_dir, use_cpu=args.cpu
+        args.input_dirpath_processed, 
+        tasks=args.cads_tasks, 
+        work_dir=args.cads_work_dir, 
+        use_cpu=args.cpu
     ).inference()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 def cads_restore_entrypoint() -> None:
@@ -466,6 +483,10 @@ def cads_restore_entrypoint() -> None:
         work_dir=args.cads_work_dir,
         restore_workers=args.cads_restore_workers,
     ).restore()
+
+    logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
+    cohort_info = build_cohort_info(args.input_dirpath_processed)
+    logger.info(f"Wrote cohort_info.json with {len(cohort_info)} patient(s).")
 
 
 if __name__ == "__main__":

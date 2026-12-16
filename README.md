@@ -55,7 +55,7 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
 6. **PET Segmentation with LION**
    - Segments PET scans using [LION](https://github.com/ENHANCE-PET/LION) — a PET-only segmentation model (no CT required) trained on FDG (5,235 pts) and PSMA (2,046 pts) cohorts.
    - Runs in a separate `.venv_lion` virtual environment due to dependency conflicts. Models download automatically on first run.
-   - Activated via `--tasks lion --lion-model fdg|psma --lion-venv .venv_lion`. The LION mask can be fed into radiomics/tumor via `--mask-source lion` (or `lion_postprocessed` after the `postprocessing` task).
+   - Activated via `--tasks lion --lion-model fdg|psma --lion-venv .venv_lion` (default venv: `.venv_lion`; use `--lion-conda-env <name|path>` for a conda env instead). The LION mask can be fed into radiomics/tumor via `--mask-source lion` (or `lion_postprocessed` after the `postprocessing` task).
    - Output:
       - `PETseg_LION.nii.gz` – lesion segmentation by LION (SUV only, there is no SUL variant)
       - Expands `patient_info.json` with `PETseg_LIONPath`; radiomics/tumor results land under `TumorStatsLION`
@@ -77,10 +77,11 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
    - Use the cleaned masks in radiomics/tumor via `--mask-source postprocessed` / `lion_postprocessed`.
 
 9. **CT Segmentation with Moose**
-   - Performs organ segmentation on CT images using Moose.
+   - Performs organ segmentation on CT images using Moose (task `clin_ct_organs`).
    - Moose can only take one CT per series.
+   - Runs in its own environment (venv **or** conda) due to dependency conflicts — see [Moose environment](#moose-environment-venv-or-conda) below.
    - Outputs:
-     - `CTmoose_organs.nii.gz` – Segmentation mask
+     - `CTseg_moose_clin_ct_organs.nii.gz` – Segmentation mask
      - Expands `patient_info.json` with Moose information
 
 10. **Body Composition Analysis with BOA (BCA)**
@@ -182,15 +183,27 @@ pip install TPTBox==0.3.0 fastremap fill_voids --no-deps
 ```bash
 totalseg_set_license -l aca_...
 ```
-- In order to use the pipeline with the moose extension we need a second virtual enviroment:
+- <a id="moose-environment-venv-or-conda"></a>**Moose environment (venv or conda).** Moose needs its own environment because of dependency conflicts. Use **one** of the two variants:
 
+  *venv variant* (in the repo root):
 ```bash
 deactivate
 python3.12 -m venv .venv_moose
 source .venv_moose/bin/activate
 pip install -r requirements_moose.txt
 pip install moosez --no-deps
+deactivate
 ```
+  *conda variant* (e.g. on the HPC cluster; `sbatch setup_lion_moose_SLURM.sh moose` does the same as a SLURM job):
+```bash
+conda create -y -n musiq_moose python=3.12
+conda activate musiq_moose
+pip install -r requirements_moose.txt
+pip install moosez --no-deps
+conda deactivate
+```
+  `requirements_moose.txt` installs `musiq` (editable) into the Moose environment; the workflow runs Moose there as `python -m musiq.moose_inference`.
+  By default the workflow uses the venv `.venv_moose` (relative to the directory `musiq` is started from; change it with `--moose-venv <path>`). For the conda variant pass `--moose-conda-env musiq_moose` (a name resolves to `~/.conda/envs/<name>`, a path is used as is); it takes precedence over the venv. The workflow logs the interpreter it uses (`Using Moose Python interpreter: ...`).
 
 - In order to use the pipeline with the LION extension, create a third virtual environment:
 
@@ -201,7 +214,7 @@ source .venv_lion/bin/activate
 pip install -r requirements_lion.txt
 deactivate
 ```
-  `requirements_lion.txt` installs `lionz` and `musiq` (editable, via `-e .`) so the `musiq_lion_inference` console script is available in `.venv_lion`. LION downloads model weights automatically on first run (no manual checkpoint download needed). Pass `--lion-venv .venv_lion` when running the `lion` task.
+  `requirements_lion.txt` installs `lionz` and `musiq` (editable, via `-e .`) so the `musiq_lion_inference` console script is available in `.venv_lion`. LION downloads model weights automatically on first run (no manual checkpoint download needed). The workflow uses `.venv_lion` by default (`--lion-venv <path>` to change it); for a conda env pass `--lion-conda-env <name|path>` (e.g. `musiq_lion`), which takes precedence over the venv.
 
 - The `boa` task runs in Docker, so it needs no virtual environment — just pull the image once (an NVIDIA GPU + Container Toolkit are required):
 ```bash
@@ -209,7 +222,7 @@ docker pull shipai/boa-cli
 ```
   Optionally download the BOA/TotalSegmentator weights to a local directory and pass it via `--boa-weights-path` (otherwise BOA downloads them on first run). Run `totalsegmentator` before `boa` so the existing `CTseg.nii.gz` is reused as BOA's `total` segmentation (disable with `--boa-no-reuse-total`).
 
-- **On an HPC cluster (Apptainer/Singularity):** pass `--boa-runtime apptainer --boa-sif /path/to/boa-cli.sif`, built once from the provided `boa-cli.def`. See **[docs/cluster.md](docs/cluster.md)** for the build steps and the glibc/weights/GPU caveats.
+- **On an HPC cluster (Apptainer/Singularity):** pass `--boa-runtime apptainer --boa-sif /path/to/boa-cli.sif --boa-weights-path /path/to/weights` (default runtime is `docker`), the SIF built once from the provided `boa-cli.def`. See **[docs/cluster.md](docs/cluster.md)** for the build steps and the glibc/weights/GPU caveats.
 
 - To start the whole workflow run:
 ```bash
