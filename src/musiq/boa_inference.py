@@ -8,7 +8,6 @@ import subprocess
 from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs
 
-
 logger = logging.getLogger(__name__)
 
 # BOA output name -> MUSIQ study-root name for BCA segmentation maps.

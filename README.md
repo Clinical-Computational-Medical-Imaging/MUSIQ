@@ -40,6 +40,9 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
    - Builds the lean-body-mass-corrected PET image from `PET.nii.gz` and the `LBM_in_kg` produced
      by `muscle_fat`. CPU-only (no TotalSegmentator/torch), so it can run on a separate CPU node.
      Must run after `muscle_fat` and before `autopet`/`radiomics` when SUL metrics are used.
+   - Controlled by `--pet-metric` (choices: `SUV`, `SUL`; default: both). Pass `--pet-metric SUV`
+     to skip SUL entirely — in that case the `sul` stage and `muscle_fat` are not required, and
+     no `SUL.nii.gz`, `PETsegSUL.nii.gz`, or `TumorStatsSUL` entries are produced.
    - Outputs:
       - `SUL.nii.gz` - SUV image corrected by the lean body mass
       - Expands `patient_info.json` with `SULPath`
@@ -55,7 +58,13 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
 6. **PET Segmentation with LION**
    - Segments PET scans using [LION](https://github.com/ENHANCE-PET/LION) — a PET-only segmentation model (no CT required) trained on FDG (5,235 pts) and PSMA (2,046 pts) cohorts.
    - Runs in a separate `.venv_lion` virtual environment due to dependency conflicts. Models download automatically on first run.
-   - Activated via `--tasks lion --lion-model fdg|psma --lion-venv .venv_lion` (default venv: `.venv_lion`; use `--lion-conda-env <name|path>` for a conda env instead). The LION mask can be fed into radiomics/tumor via `--mask-source lion` (or `lion_postprocessed` after the `postprocessing` task).
+   - Activated via `--tasks lion --lion-model fdg|psma --lion-venv .venv_lion` (default venv: `.venv_lion`; use `--lion-conda-env <name|path>` for a conda env instead). `lion` is **not** in the default task list and must be passed explicitly. The LION mask can be fed into radiomics/tumor via `--mask-source lion` (or `lion_postprocessed` after the `postprocessing` task).
+   - Example:
+     ```bash
+     musiq --input-dirpath /data/raw --output-dirpath /data/processed \
+       --tasks series_selection totalsegmentator muscle_fat sul autopet lion cads postprocessing radiomics tumor \
+       --lion-model psma --pet-metric SUV SUL --mask-source autopet lion autopet_postprocessed lion_postprocessed
+     ```
    - Output:
       - `PETseg_LION.nii.gz` – lesion segmentation by LION (SUV only, there is no SUL variant)
       - Expands `patient_info.json` with `PETseg_LIONPath`; radiomics/tumor results land under `TumorStatsLION`
@@ -63,18 +72,20 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
 7. **CT Segmentation with CADS v1.0.0**
    - Performs organ segmentation on CT images using the CADS model using the specified tasks and saves everything to a single file. The labels are set as the labelmap_all_structure  as shown here https://github.com/murong-xu/CADS/tree/main/cads/dataset_utils.
    - Runs as a **staged pipeline** (CADS "Option 2"): preprocess (CPU) → inference (GPU) → restore+combine (CPU). The `cads` workflow task runs all three in sequence; for large cohorts the stages can be run as separate CPU/GPU jobs (see [docs/staged-cads.md](docs/staged-cads.md)). Intermediates live in a staging dir (default `<output>/cads_staging`) and are auto-removed once each `CTcads.nii.gz` is written.
+   - `--cads-tasks` selects which CADS model tasks to run. Values are the integer task IDs defined in the [CADS repository](https://github.com/murong-xu/CADS) (e.g. `556` = whole-body, `558` = lymph nodes). Pass `--cads-tasks all` to run every available task.
    - Output:
       - `CTcads.nii.gz`
       - Expands `patient_info.json` with CADS information
 
 8. **PET Mask Post-processing**
    - Removes likely false-positive lesions from the PET masks using the CADS labels, in three steps: lacrimal-gland lesions → above-shoulder arm lesions (arms-up scans) → small lesions (≤ 2 voxels) outside the prostate.
-   - Activated via `--tasks postprocessing` (standalone: `musiq_autopet_postprocess`). Parallelise with `--postprocessing-workers N`.
-   - Requires `CTcads.nii.gz` from the `cads` task and the `CADS/` repo cloned into the repo root (see Standard Usage). Processes `PETseg`, `PETsegSUL`, `PETseg_revised` and `PETseg_LION`, skipping masks that do not exist. The original masks are never modified.
+   - Activated via `--tasks postprocessing` (parallelise across patients in the workflow with `--postprocessing-workers N`).
+   - Standalone entrypoint: `musiq_autopet_postprocess --input-dirpath <processed> --masks PETseg PETsegSUL PETseg_LION --multiprocessing --max-workers N`. Omit `--masks` to process all four masks (`PETseg`, `PETsegSUL`, `PETseg_revised`, `PETseg_LION`); missing masks are silently skipped.
+   - Requires `CTcads.nii.gz` from the `cads` task and the `CADS/` repo cloned into the repo root (see Standard Usage). The original masks are never modified.
    - Output (per mask):
       - `<mask>_postprocessed.nii.gz` – cleaned mask
       - `<mask>_postprocessedRemoved.nii.gz` – only the removed lesions
-   - Use the cleaned masks in radiomics/tumor via `--mask-source postprocessed` / `lion_postprocessed`.
+   - Use the cleaned masks in radiomics/tumor via `--mask-source autopet_postprocessed` / `lion_postprocessed`.
 
 9. **CT Segmentation with Moose**
    - Performs organ segmentation on CT images using Moose (task `clin_ct_organs`).
@@ -95,7 +106,7 @@ This Python project provides an end-to-end pipeline for processing PET/CT and MR
 
 11. **Radiomics Extraction**
    - Computes radiomics metrics from SUV or SUL and CT and adds them to `patient_info.json`: SUV/SUL stats (mean, max, peak, median, std), lesion count, TMTV (also at thresholds 0.3/0.4/0.41/0.5/2.5/3.0/3.5/4.0), TLG, tumor dissemination (Dmax) and its height/weight-standardized form (SDmax), and surface area.
-   - **Mask source** (`--mask-source`, see [docs/mask-sources.md](docs/mask-sources.md)): `autopet` uses `PETseg.nii.gz`/`PETsegSUL.nii.gz` → `TumorStats`/`TumorStatsSUL`; `revised` uses the physician label → `TumorStatsRevised`; `lion` uses `PETseg_LION.nii.gz` → `TumorStatsLION`; `postprocessed` uses `PETseg_postprocessed.nii.gz`/`PETsegSUL_postprocessed.nii.gz` → `TumorStatsPostprocessed`/`TumorStatsPostprocessedSUL`; `lion_postprocessed` uses `PETseg_LION_postprocessed.nii.gz` → `TumorStatsLIONPostprocessed`. Only `autopet` and `postprocessed` run on SUL; all others are SUV only.
+   - **Mask source** (`--mask-source`, see [docs/mask-sources.md](docs/mask-sources.md)): `autopet` uses `PETseg.nii.gz`/`PETsegSUL.nii.gz` → `TumorStats`/`TumorStatsSUL`; `revised` uses the physician label → `TumorStatsRevised`; `lion` uses `PETseg_LION.nii.gz` → `TumorStatsLION`; `autopet_postprocessed` uses `PETseg_postprocessed.nii.gz`/`PETsegSUL_postprocessed.nii.gz` → `TumorStatsPostprocessed`/`TumorStatsPostprocessedSUL`; `lion_postprocessed` uses `PETseg_LION_postprocessed.nii.gz` → `TumorStatsLIONPostprocessed`. Only `autopet` and `autopet_postprocessed` run on SUL; all others are SUV only.
 
 12. **Tumor Size Analysis**
    - Quantifies tumor volume per organ. Outputs `CTsegres.nii.gz` (segmentation resampled to PET) and extends `patient_info.json` with per-organ volume, organ overlap, SUV/SUL stats and surface area.
@@ -131,7 +142,7 @@ musiq/
 │   │   │   │   ├── boa/                           # BOA outputs (xlsx, optional pdf, json, logs)
 │   │   │   │   ├── CTcads.nii.gz                  # CT segmentation by CADS
 │   │   │   │   ├── CTmoose_organs.nii.gz          # CT segmentation by Moose
-│   │   │   │   ├── CTmuscle_fat.nii.gz            # CT muscle and fat segmentation by TotalSegmentator
+│   │   │   │   ├── CT_muscle_fat.nii.gz           # CT muscle and fat segmentation by TotalSegmentator
 │   │   │   │   ├── CTres.nii.gz                   # CT resampled to PET resolution
 │   │   │   │   ├── CTseg.nii.gz                   # CT segmentations by TotalSegmentator
 │   │   │   │   ├── PET.nii.gz                     # PET converted to nifti
@@ -227,13 +238,31 @@ docker pull shipai/boa-cli
 - To start the whole workflow run:
 ```bash
 export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
-musiq --input-dirpath /data/raw --output-dirpath /data/processed --tasks series_selection radiomics autopet totalsegmentator muscle_fat sul tumor moose cads postprocessing boa --cads-tasks 556 558
+musiq --input-dirpath /data/raw --output-dirpath /data/processed \
+  --tasks series_selection totalsegmentator muscle_fat sul autopet lion cads postprocessing radiomics tumor \
+  --pet-metric SUV SUL \
+  --cads-tasks all \
+  --lion-model psma \
+  --mask-source autopet lion autopet_postprocessed lion_postprocessed
 ```
-- To run CADS you can run the different tasks given on their repository or just run 'all'
+  `--pet-metric` controls which metric images are produced (`SUV`, `SUL`, or both; default: both). Pass `--pet-metric SUV` to skip the `sul` stage and all SUL outputs entirely.
+  `--cads-tasks` selects CADS task IDs (integer IDs from the CADS repo, e.g. `556 558`) or `all` to run every task.
+  `lion` requires a separate environment — see the LION section for setup. Use `--lion-model fdg` for FDG cohorts.
+  `moose` and `boa` are optional; see their sections above for prerequisites.
 - See `pyproject.toml` to see commands for running only parts of the pipeline in a modular way.
 
 ### Mask sources
-The `radiomics` and `tumor` stages can compute on the automated PET segmentation (`autopet`), a physician label (`revised`), the LION segmentation (`lion`) and the cleaned masks from the `postprocessing` task (`postprocessed`, `lion_postprocessed`), selected with `--mask-source`. See **[docs/mask-sources.md](docs/mask-sources.md)** for the key/metric mapping, the `--label-dirpath` / `--label-glob` options, and `--radiomics-workers`.
+The `radiomics` and `tumor` stages can compute on one or more mask sources selected with `--mask-source`:
+
+| Value | Input file | `patient_info.json` key | SUL? |
+|---|---|---|---|
+| `autopet` | `PETseg.nii.gz` / `PETsegSUL.nii.gz` | `TumorStats` / `TumorStatsSUL` | ✓ |
+| `lion` | `PETseg_LION.nii.gz` | `TumorStatsLION` | — |
+| `autopet_postprocessed` | `PETseg_postprocessed.nii.gz` / `PETsegSUL_postprocessed.nii.gz` | `TumorStatsPostprocessed` / `TumorStatsPostprocessedSUL` | ✓ |
+| `lion_postprocessed` | `PETseg_LION_postprocessed.nii.gz` | `TumorStatsLIONPostprocessed` | — |
+| `revised` | physician label (see `--label-glob`) | `TumorStatsRevised` | — |
+
+Multiple sources can be passed together: `--mask-source autopet lion autopet_postprocessed lion_postprocessed`. See **[docs/mask-sources.md](docs/mask-sources.md)** for the key/metric mapping, the `--label-dirpath` / `--label-glob` options, and `--radiomics-workers`.
 
 ### Large-scale staged CADS
 For large cohorts the three CADS stages (preprocess → inference → restore) can be run as separate CPU/GPU jobs instead of the single `--tasks cads` run. See **[docs/staged-cads.md](docs/staged-cads.md)**.

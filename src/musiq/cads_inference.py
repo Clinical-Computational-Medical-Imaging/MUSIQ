@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import pathlib as plb
 import pickle
@@ -417,11 +416,7 @@ def cads_preprocess_entrypoint() -> None:
     parser = argparse.ArgumentParser(description="CADS staged pipeline — stage 1: preprocess CTs (CPU).")
     _add_common_args(parser)
     args = parser.parse_args()
-    CadsInference(
-        args.input_dirpath_processed, 
-        tasks=args.cads_tasks, 
-        work_dir=args.cads_work_dir
-        ).preprocess()
+    CadsInference(args.input_dirpath_processed, tasks=args.cads_tasks, work_dir=args.cads_work_dir).preprocess()
 
     logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
     cohort_info = build_cohort_info(args.input_dirpath_processed)
@@ -445,10 +440,7 @@ def cads_inference_entrypoint() -> None:
     parser.add_argument("--cpu", action="store_true", help="Run inference on CPU instead of GPU.")
     args = parser.parse_args()
     CadsInference(
-        args.input_dirpath_processed, 
-        tasks=args.cads_tasks, 
-        work_dir=args.cads_work_dir, 
-        use_cpu=args.cpu
+        args.input_dirpath_processed, tasks=args.cads_tasks, work_dir=args.cads_work_dir, use_cpu=args.cpu
     ).inference()
 
     logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")

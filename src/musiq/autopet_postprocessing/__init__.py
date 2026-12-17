@@ -1,20 +1,21 @@
 import argparse
 
+from ..cohort_info import build_cohort_info
+from ..utils import create_logger
 from .arm_lesions import ArmLesionRemover
 from .lacrimal_removal import DEFAULT_MASKS as _DEFAULT_MASKS
 from .lacrimal_removal import MASK_CHOICES, MIN_LAC_VOX_DEFAULT, NEAR_MM_DEFAULT, LacrimalRemover
 from .small_vox_removal import VOX_REMOVE_MM3, SmallVoxRemover
 
-from ..cohort_info import build_cohort_info
-from ..utils import create_logger
-
 logger = create_logger("musiq.autopet_postprocessing")
+
 
 def autopet_postprocessing_entrypoint() -> None:
     """Run all three AutoPET postprocessing steps in order: lacrimal → arm → small-vox."""
-    from musiq.utils import create_logger          
-    create_logger("musiq.autopet_postprocessing")   
-    
+    from musiq.utils import create_logger
+
+    create_logger("musiq.autopet_postprocessing")
+
     parser = argparse.ArgumentParser(
         description=(
             "Run all AutoPET postprocessing steps in sequence: "

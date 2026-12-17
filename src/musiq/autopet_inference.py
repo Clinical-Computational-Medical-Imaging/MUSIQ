@@ -11,7 +11,6 @@ import torch
 from .cohort_info import build_cohort_info
 from .utils import list_patient_dirs, resample_image
 
-
 logger = logging.getLogger(__name__)
 
 

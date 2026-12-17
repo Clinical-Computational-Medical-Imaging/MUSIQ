@@ -216,9 +216,7 @@ def sul_computation_entrypoint() -> None:
     )
     args = parser.parse_args()
 
-    SulInference(
-        input_dirpath_processed=args.input_dirpath_processed
-        ).run()
+    SulInference(input_dirpath_processed=args.input_dirpath_processed).run()
 
     logger.info(f"Rebuilding cohort_info.json under {args.input_dirpath_processed}")
     cohort_info = build_cohort_info(args.input_dirpath_processed)

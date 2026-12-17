@@ -109,7 +109,7 @@ class SeriesSelection:
         if not plb.Path(self.input_dirpath).exists():
             raise FileNotFoundError(f"Input directory {self.input_dirpath} does not exist.")
 
-        sub_dirs = [plb.Path(x[0]) for x in os.walk(self.input_dirpath)]
+        sub_dirs = [plb.Path(x[0]) for x in os.walk(self.input_dirpath, followlinks=True)]
 
         grouped = defaultdict(list)
         info = None
@@ -1299,11 +1299,7 @@ def series_selection_entrypoint():
         mr_exclusion_keywords=args.mr_exclusion_keywords,
     )
 
-    SeriesSelection(
-        input_dirpath=args.input_dir, 
-        output_dirpath=args.output_dir, 
-        series_keywords=series_keywords
-        ).run()
+    SeriesSelection(input_dirpath=args.input_dir, output_dirpath=args.output_dir, series_keywords=series_keywords).run()
 
     logger.info(f"Rebuilding cohort_info.json under {args.output_dir}")
     cohort_info = build_cohort_info(args.output_dir)
